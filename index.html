@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lumex AI</title>
+
+<style>
+:root{
+--bg:#0a0f1f;
+--card:#111827;
+--text:#fff;
+--accent:#00f5ff;
+--accent2:#7c3aed;
+}
+
+.light{
+--bg:#f1f5f9;
+--card:#fff;
+--text:#0f172a;
+--accent:#2563eb;
+--accent2:#9333ea;
+}
+
+body{
+margin:0;
+background:radial-gradient(circle at top, #0f172a, #020617);
+color:var(--text);
+font-family:system-ui;
+display:flex;
+height:100vh;
+overflow:hidden;
+}
+
+/* خلفية نيون متحركة */
+body::before{
+content:"";
+position:absolute;
+width:200%;
+height:200%;
+background:linear-gradient(45deg,var(--accent),var(--accent2));
+animation:move 12s linear infinite;
+opacity:0.08;
+}
+@keyframes move{
+0%{transform:translate(-25%,-25%)}
+100%{transform:translate(25%,25%)}
+}
+
+/* Sidebar */
+.sidebar{
+width:180px;
+background:#020617;
+padding:10px;
+display:flex;
+flex-direction:column;
+z-index:2;
+}
+
+.logo{
+font-weight:bold;
+font-size:18px;
+}
+.logo span{
+font-size:10px;
+opacity:.6;
+}
+
+.chat-item{
+padding:8px;
+margin:4px 0;
+background:#111827;
+border-radius:6px;
+font-size:13px;
+display:flex;
+justify-content:space-between;
+cursor:pointer;
+}
+
+.chat-item button{
+background:none;border:none;color:white;cursor:pointer;
+}
+
+/* Main */
+.main{flex:1;display:flex;flex-direction:column;z-index:2;}
+
+.header{
+display:flex;
+justify-content:space-between;
+padding:10px;
+}
+
+/* Chat */
+.chat{
+flex:1;
+padding:20px;
+overflow-y:auto;
+display:flex;
+flex-direction:column;
+}
+
+/* Messages */
+.msg{
+padding:10px 14px;
+border-radius:14px;
+margin:6px 0;
+max-width:fit-content;
+word-break:break-word;
+position:relative;
+animation:fade .3s;
+}
+
+.user{
+background:linear-gradient(45deg,var(--accent),var(--accent2));
+margin-left:auto;
+color:#000;
+}
+
+.bot{
+background:var(--card);
+}
+
+.copy{
+font-size:10px;
+opacity:.6;
+cursor:pointer;
+margin-top:4px;
+}
+
+@keyframes fade{
+from{opacity:0;transform:translateY(10px)}
+to{opacity:1}
+}
+
+/* Input */
+.input-area{
+display:flex;
+padding:10px;
+}
+
+input{
+flex:1;
+padding:10px;
+border-radius:8px;
+border:none;
+}
+
+.send{
+margin-left:10px;
+background:var(--accent);
+border:none;
+padding:10px;
+border-radius:8px;
+cursor:pointer;
+}
+
+/* Toast */
+.toast{
+position:fixed;
+bottom:20px;
+left:50%;
+transform:translateX(-50%);
+background:#000;
+color:#fff;
+padding:8px 16px;
+border-radius:8px;
+opacity:0;
+transition:.3s;
+}
+
+/* Footer */
+.footer{
+text-align:center;
+font-size:11px;
+opacity:.5;
+padding:5px;
+}
+
+/* Responsive */
+@media(max-width:700px){
+.sidebar{display:none}
+}
+</style>
+</head>
+
+<body>
+
+<div class="sidebar">
+<div class="logo">
+Lumex AI
+<span>Emizia software group</span>
+</div>
+
+<div id="chatList"></div>
+</div>
+
+<div class="main">
+<div class="header">
+<div>💬 Lumex AI</div>
+<div onclick="toggleTheme()">🌙</div>
+</div>
+
+<div class="chat" id="chat"></div>
+
+<div class="input-area">
+<input id="input" placeholder="اكتب رسالة..." onkeydown="if(event.key==='Enter')send()">
+<button class="send" onclick="send()">Send</button>
+</div>
+
+<div class="footer">قد يرتكب لوميكس الأخطاء</div>
+</div>
+
+<div class="toast" id="toast">تم النسخ</div>
+
+<script>
+let chats=[];
+let current=null;
+
+function createChat(){
+let id=Date.now();
+chats.push({id,title:"محادثة جديدة",messages:[]});
+current=id;
+renderChats();
+}
+
+function renderChats(){
+let list=document.getElementById("chatList");
+list.innerHTML="";
+chats.forEach(c=>{
+let div=document.createElement("div");
+div.className="chat-item";
+div.innerHTML=`${c.title}
+<span>
+<button onclick="renameChat(${c.id});event.stopPropagation()">✏️</button>
+<button onclick="deleteChat(${c.id});event.stopPropagation()">🗑</button>
+</span>`;
+div.onclick=()=>{current=c.id;loadChat()};
+list.appendChild(div);
+});
+}
+
+function renameChat(id){
+let name=prompt("اسم جديد:");
+if(!name)return;
+chats.find(c=>c.id==id).title=name;
+renderChats();
+}
+
+function deleteChat(id){
+chats=chats.filter(c=>c.id!=id);
+if(current==id) current=null;
+renderChats();
+document.getElementById("chat").innerHTML="";
+}
+
+function loadChat(){
+let chat=chats.find(c=>c.id==current);
+let box=document.getElementById("chat");
+box.innerHTML="";
+chat.messages.forEach(m=>addMessage(m.text,m.type,false));
+}
+
+async function send(){
+let input=document.getElementById("input");
+let text=input.value.trim();
+if(!text)return;
+
+if(!current) createChat();
+
+addMessage(text,"user");
+
+let res=await fetch("/chat",{
+method:"POST",
+headers:{"Content-Type":"application/json"},
+body:JSON.stringify({message:text})
+});
+
+let data=await res.json();
+
+typingEffect(data.reply);
+
+input.value="";
+}
+
+function addMessage(text,type,save=true){
+let box=document.getElementById("chat");
+
+let div=document.createElement("div");
+div.className="msg "+type;
+div.innerText=text;
+
+let copy=document.createElement("div");
+copy.className="copy";
+copy.innerText="نسخ";
+copy.onclick=()=>{
+navigator.clipboard.writeText(text);
+showToast();
+};
+
+div.appendChild(copy);
+box.appendChild(div);
+
+box.scrollTop=999999;
+
+if(save){
+let chat=chats.find(c=>c.id==current);
+chat.messages.push({text,type});
+}
+}
+
+function typingEffect(text){
+let box=document.getElementById("chat");
+
+let div=document.createElement("div");
+div.className="msg bot";
+
+let content=document.createElement("span");
+div.appendChild(content);
+
+box.appendChild(div);
+box.scrollTop=999999;
+
+/* loading dots */
+let dots=0;
+let loading=setInterval(()=>{
+dots=(dots+1)%4;
+content.innerText=".".repeat(dots);
+},300);
+
+/* بعد 3 ثواني يبدأ الرد */
+setTimeout(()=>{
+clearInterval(loading);
+
+let i=0;
+let interval=setInterval(()=>{
+content.innerText=text.slice(0,i);
+i++;
+
+if(i>text.length){
+clearInterval(interval);
+
+/* زر نسخ */
+let copy=document.createElement("div");
+copy.className="copy";
+copy.innerText="نسخ";
+copy.onclick=()=>{
+navigator.clipboard.writeText(text);
+showToast();
+};
+
+div.appendChild(copy);
+
+/* حفظ */
+let chat=chats.find(c=>c.id==current);
+chat.messages.push({text,type:"bot"});
+}
+
+},15);
+
+},3000);
+}
+
+function toggleTheme(){
+document.body.classList.toggle("light");
+}
+
+function showToast(){
+let t=document.getElementById("toast");
+t.style.opacity=1;
+setTimeout(()=>t.style.opacity=0,1000);
+}
+</script>
+
+</body>
+</html>
